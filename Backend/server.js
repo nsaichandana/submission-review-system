@@ -93,6 +93,91 @@ app.post('/api/auth/login', async (req, res) => {
 app.get('/api/auth/me', verifyToken, (req, res) => {
   res.json({ message: 'Authenticated!', user: req.user });
 });
+// 7. Submission Schema
+const submissionSchema = new mongoose.Schema({
+  title: { type: String, required: true },
+  content: { type: String, required: true },
+  contributorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
+  contributorName: { type: String, required: true },
+  status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
+  resubmissionCount: { type: Number, default: 0, max: 2 },
+  reviewerFeedback: { type: String, default: '' }
+}, { timestamps: true });
+
+const Submission = mongoose.model('Submission', submissionSchema);
+
+// 8. Submit Entry (CONTRIBUTOR only)
+app.post('/api/submissions', verifyToken, requireRole('CONTRIBUTOR'), async (req, res) => {
+  try {
+    const { title, content } = req.body;
+    const submission = await Submission.create({
+      title,
+      content,
+      contributorId: req.user.userId,
+      contributorName: req.user.name
+    });
+    res.status(201).json(submission);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 9. Get Submissions (Role-filtered: Contributor sees own; Reviewer sees all)
+app.get('/api/submissions', verifyToken, async (req, res) => {
+  try {
+    const filter = req.user.role === 'REVIEWER' ? {} : { contributorId: req.user.userId };
+    const submissions = await Submission.find(filter).sort({ createdAt: -1 });
+    res.json(submissions);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// 10. Approve or Reject Submission (REVIEWER only)
+app.put('/api/submissions/:id/review', verifyToken, requireRole('REVIEWER'), async (req, res) => {
+  try {
+    const { status, reviewerFeedback } = req.body;
+    if (!['APPROVED', 'REJECTED'].includes(status)) {
+      return res.status(400).json({ message: 'Status must be APPROVED or REJECTED.' });
+    }
+    const submission = await Submission.findByIdAndUpdate(
+      req.params.id,
+      { status, reviewerFeedback: reviewerFeedback || '' },
+      { new: true }
+    );
+    if (!submission) return res.status(404).json({ message: 'Submission not found.' });
+    res.json(submission);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
+
+// 11. Resubmit Entry (CONTRIBUTOR only — STRICT MAX 2 RESUBMISSIONS RULE)
+app.put('/api/submissions/:id/resubmit', verifyToken, requireRole('CONTRIBUTOR'), async (req, res) => {
+  try {
+    const submission = await Submission.findById(req.params.id);
+    if (!submission) return res.status(404).json({ message: 'Submission not found.' });
+
+    if (submission.contributorId.toString() !== req.user.userId) {
+      return res.status(403).json({ message: 'You can only resubmit your own entries.' });
+    }
+    if (submission.status !== 'REJECTED') {
+      return res.status(400).json({ message: 'Only REJECTED entries can be resubmitted.' });
+    }
+    if (submission.resubmissionCount >= 2) {
+      return res.status(400).json({ message: 'Maximum limit of 2 resubmissions reached. Further attempts are rejected.' });
+    }
+
+    submission.content = req.body.content || submission.content;
+    submission.resubmissionCount += 1;
+    submission.status = 'PENDING';
+    await submission.save();
+
+    res.json(submission);
+  } catch (err) {
+    res.status(400).json({ error: err.message });
+  }
+});
 
 app.get('/', (req, res) => {
   res.send('Submission Review Management System API is running!');
