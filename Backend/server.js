@@ -63,6 +63,9 @@ const requireRole = (role) => (req, res, next) => {
 app.post('/api/auth/register', async (req, res) => {
   try {
     const { name, email, password, role } = req.body;
+    if (!name || !email || !password) {
+      return res.status(400).json({ message: 'Name, email, and password are required.' });
+    }
     const existingUser = await User.findOne({ email });
     if (existingUser) return res.status(400).json({ message: 'Email already registered.' });
 
@@ -105,6 +108,9 @@ app.post('/api/auth/login', async (req, res) => {
 app.post('/api/submissions', verifyJWT, requireRole('CONTRIBUTOR'), async (req, res) => {
   try {
     const { title, category, content } = req.body;
+    if (!title || !category || !content) {
+      return res.status(400).json({ message: 'Title, category, and content are required.' });
+    }
     const submission = await Submission.create({
       contributorId: req.user.userId,
       contributorName: req.user.name,
@@ -173,12 +179,15 @@ app.patch('/api/submissions/:id/review', verifyJWT, requireRole('REVIEWER'), asy
     if (!['APPROVED', 'REJECTED'].includes(status)) {
       return res.status(400).json({ message: 'Status must be APPROVED or REJECTED.' });
     }
-    const submission = await Submission.findByIdAndUpdate(
-      req.params.id,
-      { status },
-      { new: true }
-    );
+
+    const submission = await Submission.findById(req.params.id);
     if (!submission) return res.status(404).json({ message: 'Submission not found.' });
+    if (submission.status !== 'PENDING') {
+      return res.status(400).json({ message: 'Only PENDING submissions can be reviewed.' });
+    }
+
+    submission.status = status;
+    await submission.save();
     res.json(submission);
   } catch (err) {
     res.status(400).json({ error: err.message });
