@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Submission-Review-System</title>
+    <link rel="stylesheet" href="Styles.css" type="text/css"/>
+</head>
+<body>
+    <h2>Add a User to MongoDB</h2>
+<form id="userForm">
+  <input type="text" id="name" placeholder="Name" required />
+  <input type="email" id="email" placeholder="Email" required />
+  <button type="submit">Save to MongoDB</button>
+</form>
+
+<h3>Saved Users:</h3>
+<ul id="userList"></ul>
+
+<script>
+  const API = 'http://localhost:5000/api/users';
+
+  async function loadUsers() {
+    const res = await fetch(API);
+    const users = await res.json();
+    document.getElementById('userList').innerHTML = users
+      .map(u => `<li>${u.name} (${u.email})</li>`).join('');
+  }
+
+  document.getElementById('userForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    await fetch(API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('name').value,
+        email: document.getElementById('email').value
+      })
+    });
+    e.target.reset();
+    loadUsers();
+  });
+
+  loadUsers();
+</script>
+
+</body>
+</html>
