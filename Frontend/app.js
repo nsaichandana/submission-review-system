@@ -1,4 +1,4 @@
-const API_URL = 'https://submission-review-system-4lh1.onrender.com';
+const API_URL = 'https://submission-review-system-4lh1.onrender.com/api';
 
 function togglePassword(inputId, btn) {
   const input = document.getElementById(inputId);
