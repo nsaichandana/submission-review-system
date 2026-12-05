@@ -56,5 +56,5 @@ A full-stack, role-based editorial workflow system where **Contributors (Writers
 4. Open `Frontend/index.html` in a browser (e.g., via VS Code Live Server).
 
 ## 7. Live Deployment Links
-- **Live Frontend URL:** https://vercel.app
-- **Live Backend URL:** https://onrender.com
+- **Live Frontend URL:** https://submission-review-sy-git-a1658f-nsaichandana2006-6268s-projects.vercel.app/
+- **Live Backend URL:** https://submission-review-system-4lh1.onrender.com/
