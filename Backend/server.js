@@ -16,8 +16,8 @@ mongoose.connect(process.env.MONGO_URI)
 
 // 2. Users Collection Schema
 const userSchema = new mongoose.Schema({
-  name: { type: String, required: true },
-  email: { type: String, required: true, unique: true },
+  name: { type: String, required: true, trim: true },
+  email: { type: String, required: true, unique: true, lowercase: true, trim: true },
   password: { type: String, required: true },
   role: { type: String, enum: ['CONTRIBUTOR', 'REVIEWER'], default: 'CONTRIBUTOR' }
 }, { timestamps: true });
@@ -28,9 +28,9 @@ const User = mongoose.model('User', userSchema);
 const submissionSchema = new mongoose.Schema({
   contributorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
   contributorName: { type: String, required: true },
-  title: { type: String, required: true },
-  category: { type: String, required: true },
-  content: { type: String, required: true },
+  title: { type: String, required: true, trim: true },
+  category: { type: String, required: true, trim: true },
+  content: { type: String, required: true, trim: true },
   status: { type: String, enum: ['PENDING', 'APPROVED', 'REJECTED'], default: 'PENDING' },
   resubmissionCount: { type: Number, default: 0, max: 2 }
 }, { timestamps: true });
@@ -62,10 +62,15 @@ const requireRole = (role) => (req, res, next) => {
 // 5. Auth Routes
 app.post('/api/auth/register', async (req, res) => {
   try {
-    const { name, email, password, role } = req.body;
-    if (!name || !email || !password) {
+    const name = req.body.name ? req.body.name.trim() : '';
+    const email = req.body.email ? req.body.email.trim().toLowerCase() : '';
+    const password = req.body.password || '';
+    const role = req.body.role;
+
+    if (!name || !email || !password.trim()) {
       return res.status(400).json({ message: 'Name, email, and password are required.' });
     }
+
     const existingUser = await User.findOne({ email });
     if (existingUser) return res.status(400).json({ message: 'Email already registered.' });
 
@@ -85,7 +90,13 @@ app.post('/api/auth/register', async (req, res) => {
 
 app.post('/api/auth/login', async (req, res) => {
   try {
-    const { email, password } = req.body;
+    const email = req.body.email ? req.body.email.trim().toLowerCase() : '';
+    const password = req.body.password || '';
+
+    if (!email || !password) {
+      return res.status(400).json({ message: 'Email and password are required.' });
+    }
+
     const user = await User.findOne({ email });
     if (!user) return res.status(400).json({ message: 'Invalid email or password.' });
 
@@ -107,10 +118,14 @@ app.post('/api/auth/login', async (req, res) => {
 // 6. Contributor Routes
 app.post('/api/submissions', verifyJWT, requireRole('CONTRIBUTOR'), async (req, res) => {
   try {
-    const { title, category, content } = req.body;
+    const title = req.body.title ? req.body.title.trim() : '';
+    const category = req.body.category ? req.body.category.trim() : '';
+    const content = req.body.content ? req.body.content.trim() : '';
+
     if (!title || !category || !content) {
       return res.status(400).json({ message: 'Title, category, and content are required.' });
     }
+
     const submission = await Submission.create({
       contributorId: req.user.userId,
       contributorName: req.user.name,
@@ -137,6 +152,10 @@ app.get('/api/submissions/my', verifyJWT, requireRole('CONTRIBUTOR'), async (req
 
 app.put('/api/submissions/:id/resubmit', verifyJWT, requireRole('CONTRIBUTOR'), async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid submission ID format.' });
+    }
+
     const submission = await Submission.findById(req.params.id);
     if (!submission) return res.status(404).json({ message: 'Submission not found.' });
 
@@ -150,9 +169,17 @@ app.put('/api/submissions/:id/resubmit', verifyJWT, requireRole('CONTRIBUTOR'), 
       return res.status(400).json({ message: 'Maximum resubmission limit of 2 reached' });
     }
 
-    submission.title = req.body.title || submission.title;
-    submission.category = req.body.category || submission.category;
-    submission.content = req.body.content || submission.content;
+    const newTitle = req.body.title !== undefined ? req.body.title.trim() : submission.title;
+    const newCategory = req.body.category !== undefined ? req.body.category.trim() : submission.category;
+    const newContent = req.body.content !== undefined ? req.body.content.trim() : submission.content;
+
+    if (!newTitle || !newCategory || !newContent) {
+      return res.status(400).json({ message: 'Title, category, and content cannot be empty.' });
+    }
+
+    submission.title = newTitle;
+    submission.category = newCategory;
+    submission.content = newContent;
     submission.resubmissionCount = submission.resubmissionCount + 1;
     submission.status = 'PENDING';
     await submission.save();
@@ -175,6 +202,10 @@ app.get('/api/submissions', verifyJWT, requireRole('REVIEWER'), async (req, res)
 
 app.patch('/api/submissions/:id/review', verifyJWT, requireRole('REVIEWER'), async (req, res) => {
   try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.id)) {
+      return res.status(400).json({ message: 'Invalid submission ID format.' });
+    }
+
     const { status } = req.body;
     if (!['APPROVED', 'REJECTED'].includes(status)) {
       return res.status(400).json({ message: 'Status must be APPROVED or REJECTED.' });

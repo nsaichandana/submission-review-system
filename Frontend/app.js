@@ -1,4 +1,15 @@
-const API_URL = 'https://submission-review-system-4lh1.onrender.com/api';
+const API_URL = 'https://onrender.com';
+
+function togglePassword(inputId, btn) {
+  const input = document.getElementById(inputId);
+  if (input.type === 'password') {
+    input.type = 'text';
+    btn.textContent = '🙈';
+  } else {
+    input.type = 'password';
+    btn.textContent = '👁️';
+  }
+}
 
 function navigate(hash) {
   window.location.hash = hash;
@@ -47,47 +58,57 @@ window.addEventListener('hashchange', guardRoutes);
 
 document.getElementById('registerForm').addEventListener('submit', async function(e) {
   e.preventDefault();
-  const res = await fetch(API_URL + '/auth/register', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      name: document.getElementById('regName').value,
-      email: document.getElementById('regEmail').value,
-      password: document.getElementById('regPassword').value,
-      role: document.getElementById('regRole').value
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    document.getElementById('authError').textContent = data.message || data.error;
-    return;
+  document.getElementById('authError').textContent = '';
+  try {
+    const res = await fetch(API_URL + '/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('regName').value,
+        email: document.getElementById('regEmail').value,
+        password: document.getElementById('regPassword').value,
+        role: document.getElementById('regRole').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      document.getElementById('authError').textContent = data.message || data.error;
+      return;
+    }
+    alert('Account created! Please log in.');
+    e.target.reset();
+    navigate('#/login');
+  } catch (err) {
+    document.getElementById('authError').textContent = 'Server waking up, please click Create Account again in a few seconds.';
   }
-  alert('Account created! Please log in.');
-  e.target.reset();
-  navigate('#/login');
 });
 
 document.getElementById('loginForm').addEventListener('submit', async function(e) {
   e.preventDefault();
-  const res = await fetch(API_URL + '/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: document.getElementById('loginEmail').value,
-      password: document.getElementById('loginPassword').value
-    })
-  });
-  const data = await res.json();
-  if (!res.ok) {
-    document.getElementById('authError').textContent = data.message || data.error;
-    return;
-  }
+  document.getElementById('authError').textContent = '';
+  try {
+    const res = await fetch(API_URL + '/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        email: document.getElementById('loginEmail').value,
+        password: document.getElementById('loginPassword').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      document.getElementById('authError').textContent = data.message || data.error;
+      return;
+    }
 
-  localStorage.setItem('token', data.token);
-  localStorage.setItem('role', data.role);
-  localStorage.setItem('name', data.name);
-  e.target.reset();
-  navigate(data.role === 'REVIEWER' ? '#/reviewer/dashboard' : '#/contributor/dashboard');
+    localStorage.setItem('token', data.token);
+    localStorage.setItem('role', data.role);
+    localStorage.setItem('name', data.name);
+    e.target.reset();
+    navigate(data.role === 'REVIEWER' ? '#/reviewer/dashboard' : '#/contributor/dashboard');
+  } catch (err) {
+    document.getElementById('authError').textContent = 'Server waking up, please click Log In again in a few seconds.';
+  }
 });
 
 function logout() {
@@ -109,24 +130,52 @@ document.getElementById('articleForm').addEventListener('submit', async function
       content: document.getElementById('artContent').value
     })
   });
-  if (res.ok) {
-    e.target.reset();
-    loadSubmissions();
+  const data = await res.json();
+  if (!res.ok) {
+    alert(data.message || data.error || 'Failed to submit article.');
+    return;
   }
+  e.target.reset();
+  loadSubmissions();
 });
 
-async function loadSubmissions() {
+async function loadSubmissions(retryCount) {
+  const attempt = retryCount || 0;
   const role = localStorage.getItem('role');
-  const endpoint = role === 'REVIEWER' ? '/submissions' : '/submissions/my';
-  const res = await fetch(API_URL + endpoint, {
-    headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
-  });
-  const articles = await res.json();
+  const containerId = role === 'REVIEWER' ? 'reviewerList' : 'contributorList';
+  const container = document.getElementById(containerId);
+  container.textContent = 'Loading articles from database...';
 
-  if (role === 'CONTRIBUTOR') {
-    renderContributorList(articles);
-  } else if (role === 'REVIEWER') {
-    renderReviewerList(articles);
+  try {
+    const endpoint = role === 'REVIEWER' ? '/submissions' : '/submissions/my';
+    const res = await fetch(API_URL + endpoint, {
+      headers: { 'Authorization': 'Bearer ' + localStorage.getItem('token') }
+    });
+    const articles = await res.json();
+
+    if (!res.ok) {
+      if (res.status === 401) {
+        logout();
+        return;
+      }
+      container.textContent = articles.message || 'Failed to load articles.';
+      return;
+    }
+
+    if (role === 'CONTRIBUTOR') {
+      renderContributorList(articles);
+    } else if (role === 'REVIEWER') {
+      renderReviewerList(articles);
+    }
+  } catch (err) {
+    if (attempt < 2) {
+      container.textContent = 'Waking up server, retrying...';
+      setTimeout(function() {
+        loadSubmissions(attempt + 1);
+      }, 3000);
+    } else {
+      container.textContent = 'Could not reach server. Please refresh the page.';
+    }
   }
 }
 
@@ -248,26 +297,26 @@ async function resubmitArticle(id) {
       'Authorization': 'Bearer ' + localStorage.getItem('token')
     },
     body: JSON.stringify({
-      title: document.getElementById('edit-title-' + id).value,
-      category: document.getElementById('edit-cat-' + id).value,
-      content: document.getElementById('edit-content-' + id).value
+    title: document.getElementById('edit-title-' + id).value,
+    category: document.getElementById('edit-cat-' + id).value,
+    content: document.getElementById('edit-content-' + id).value
     })
   });
   const data = await res.json();
   if (!res.ok) return alert(data.message || 'Resubmission failed');
-  loadSubmissions();
+loadSubmissions();
 }
-
 async function reviewArticle(id, status) {
-  const res = await fetch(API_URL + '/submissions/' + id + '/review', {
-    method: 'PATCH',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer ' + localStorage.getItem('token')
-    },
-    body: JSON.stringify({ status: status })
-  });
-  if (res.ok) loadSubmissions();
+const res = await fetch(API_URL + '/submissions/' + id + '/review', {
+method: 'PATCH',
+headers: {
+'Content-Type': 'application/json',
+'Authorization': 'Bearer ' + localStorage.getItem('token')
+},
+body: JSON.stringify({ status: status })
+});
+const data = await res.json();
+if (!res.ok) return alert(data.message || 'Review action failed');
+loadSubmissions();
 }
-
 guardRoutes();

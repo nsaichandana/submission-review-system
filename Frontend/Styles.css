@@ -48,6 +48,34 @@ input, select, textarea {
   font-size: 0.95rem;
 }
 
+.password-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.password-wrapper input {
+  padding-right: 45px;
+}
+
+.eye-btn {
+  position: absolute;
+  right: 10px;
+  top: 50%;
+  transform: translateY(-60%);
+  background: transparent;
+  color: #475569;
+  padding: 4px 6px;
+  font-size: 1.1rem;
+  border: none;
+  cursor: pointer;
+}
+
+.eye-btn:hover {
+  background: transparent;
+  color: #0f172a;
+}
+
 button {
   background: #5e30cc;
   color: #ffffff;
